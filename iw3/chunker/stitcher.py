@@ -15,14 +15,23 @@ from .state import ChunkRecord
 LogCallback = Callable[[str], None]
 
 
-def count_video_frames(video_path: Path) -> int:
+def count_video_frames(video_path: Path, verify_first_frame: bool = False) -> int:
     with av.open(str(video_path), mode="r") as container:
         if len(container.streams.video) == 0:
             raise ValueError(f"No video stream in {video_path}")
         stream = container.streams.video[0]
         count = 0
-        for _ in container.decode(stream):
+        decoded_first = not verify_first_frame
+        for packet in container.demux(stream):
+            if packet.size == 0:
+                if not decoded_first and any(True for _ in packet.decode()):
+                    decoded_first = True
+                continue
             count += 1
+            if not decoded_first and any(True for _ in packet.decode()):
+                decoded_first = True
+        if verify_first_frame and count > 0 and not decoded_first:
+            raise RuntimeError(f"Could not decode any video frame from {video_path}")
         return count
 
 
@@ -197,18 +206,24 @@ def stitch_chunks(
     if not tmp_output.is_file() or tmp_output.stat().st_size == 0:
         raise RuntimeError(f"ffmpeg produced an empty output file: {tmp_output}")
 
-    # Verify the stitched container opens cleanly and check frame count.
-    with av.open(str(tmp_output), mode="r") as c:
-        if len(c.streams.video) == 0:
-            tmp_output.unlink(missing_ok=True)
-            raise RuntimeError("Stitched output has no video stream.")
-        if expected_frames is not None:
-            actual_n = sum(1 for _ in c.decode(video=0))
-            if actual_n != expected_frames:
-                if log_cb:
-                    log_cb(
-                        f"[stitch] WARN: Expected {expected_frames} frames, got {actual_n} frames in stitched output."
-                    )
+    # Verify the stitched container opens cleanly, decodes a frame, and matches expected frame count.
+    if log_cb:
+        log_cb("[stitch] Verifying stitched output...")
+    try:
+        actual_n = count_video_frames(tmp_output, verify_first_frame=True)
+    except Exception:
+        tmp_output.unlink(missing_ok=True)
+        raise
+
+    if actual_n == 0:
+        tmp_output.unlink(missing_ok=True)
+        raise RuntimeError("Stitched output contains no decodable video frames.")
+
+    if expected_frames is not None and actual_n != expected_frames:
+        if log_cb:
+            log_cb(f"[stitch] WARN: Expected {expected_frames} frames, got {actual_n} frames in stitched output.")
+    elif log_cb:
+        log_cb(f"[stitch] Verified {actual_n} video frames.")
 
     os.replace(tmp_output, final_output)
     return final_output
