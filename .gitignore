@@ -46,6 +46,7 @@ tmp
 /iw3/depth_models/_*
 !/iw3/depth_models/__init__.py
 /iw3/inpaint_models.yml
+/iw3/chunker/temp
 
 /iw3/player/public/lib
 /iw3/player/public/environments
