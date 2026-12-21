@@ -37,6 +37,12 @@ You can watch any image and video/live displayed on your PC as 3D in realtime.
 iw3-player is a self-hosted, specialized viewing environment for stereoscopic media.  
 It allows you to stream media that has been pre-converted to 3D with iw3 from your PC and enjoy it on VR devices through a WebXR application.
 
+### iw3-chunker
+
+[iw3/chunker/README.md](./iw3/chunker/README.md)
+
+iw3-chunker runs `iw3` two-pass (`--export` depth pass, then YAML import stereo/inpaint pass) in scene-aligned overlapping chunks. It reads your saved `iw3-gui.cfg` or presets directly, deletes each chunk's exported PNGs after encoding, and stitches the finished chunks with ffmpeg.
+
 ## stilizer
 
 [stlizer/README.md](./stlizer/README.md)
